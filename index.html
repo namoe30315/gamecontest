@@ -1866,10 +1866,10 @@
           <div>• 성벽 체력이 0이 되면 성문이 열리며 게임 오버가 되므로, 성벽 회복 업그레이드로 생존력을 높이세요.</div>
         </div>
         <div style="padding:10px 12px; border-radius:9px; background:rgba(15,23,42,0.78); border:1px solid rgba(229,184,92,0.35);">
-          <div style="font-weight:900; color:#fde047; margin-bottom:4px;">✨ 2. 강화 · 10강 각성 · 고대 OP 포탑</div>
+          <div style="font-weight:900; color:#fde047; margin-bottom:4px;">✨ 2. 강화 · 10강 각성</div>
           <div>• 포탑을 선택해 강화할 수 있으며, 확률에 따라 성공(+1), 크리티컬(+2), 유지, 실패가 발생합니다.</div>
           <div>• 10강에 도달하면 고대 마법 병기로 각성하며 외형과 화력이 크게 상승합니다.</div>
-          <div>• 몬스터/보스 처치 시 낮은 확률로 고대 OP 포탑을 획득할 수 있으나, OP 포탑 강화 실패 시 파괴되니 주의하세요.</div>
+          <div>• 강화에 실패하면 포탑 레벨이 1강으로 초기화됩니다.</div>
         </div>
         <div style="padding:10px 12px; border-radius:9px; background:rgba(15,23,42,0.78); border:1px solid rgba(248,113,113,0.35);">
           <div style="font-weight:900; color:#fca5a5; margin-bottom:4px;">⚔️ 3. 웨이브 · 보스전 · 스테이지 진행</div>
@@ -1926,7 +1926,6 @@
     </div>
   </div>
 
-  <!-- OP Turret Slot Selection Modal -->
   <!-- Battle Result / Game Over Modal -->
   <div id="modal-result" class="modal-backdrop" style="z-index:55;">
     <div class="fantasy-panel modal-box" style="max-width:460px; align-items:center; text-align:center;">
@@ -2934,7 +2933,7 @@
       if (gameState.selectedSlot >= 0 && turretEntities[gameState.selectedSlot]) {
         selectTurretSlot(gameState.selectedSlot);
       }
-      if (!pausedBeforeContextLoss && !gameState.pendingOPDrop) {
+      if (!pausedBeforeContextLoss) {
         gameState.paused = false;
       }
       updateHUD();
@@ -3634,7 +3633,7 @@
     }));
 
     /*************************************************************************
-     * 7. TURRET SLOTS, 3D MODEL EVOLUTION (LV 1~10) & OP TURRET BUILDER
+     * 7. TURRET SLOTS, 3D MODEL EVOLUTION (LV 1~10)
      *************************************************************************/
     // 5 Evenly Spaced Turret Pedestal Positions on top of the wall
     // Center slot (#3, index 2) sits elevated on top of the central gatehouse arch bridge
@@ -3770,16 +3769,16 @@
 
     /**
      * Builds detailed 3D Fantasy Arcane Ballista / Crystal Cannon
-     * Visually evolves structurally across levels 1 to 10, adapts to turret type & Lv.5 evolution, and scales 1.5x for OP Turrets.
+     * Visually evolves structurally across levels 1 to 10 and adapts to turret type & permanent evolution.
      */
-    function buildTurret3DModel(level, isOP, turretTypeId = 'normal_ballista') {
+    function buildTurret3DModel(level, turretTypeId = 'normal_ballista') {
       const root = new THREE.Group();
       const baseScale = 1.0;
       root.scale.set(baseScale, baseScale, baseScale);
 
       const spec = getTurretSpec(turretTypeId);
       const permLv = getTurretPermLevel(turretTypeId);
-      const isLv5Evolved = permLv >= 5 || isOP;
+      const isLv5Evolved = permLv >= 5;
       const isForged = isLv5Evolved || level >= 7;
       const isGrand = level >= 9;
 
@@ -4526,8 +4525,6 @@
     }
 
     function getTurretStats(turret) {
-      const opMult = turret && turret.isOP ? 2.2 : 1.0;
-      const mult = opMult;
       const lv = turret.level;
       const typeId = turret.turretType || 'normal_ballista';
       const typeStats = getTurretTypeBattleBaseStats(typeId);
@@ -4535,7 +4532,7 @@
       const permAtkMult = 1 + permAtkLv * 0.10;
 
       const stageScaling = 1 + (lv - 1) * 0.58 + Math.pow(lv - 1, 1.55) * 0.18;
-      const atk = Math.round(typeStats.atk * stageScaling * mult * permAtkMult);
+      const atk = Math.round(typeStats.atk * stageScaling * permAtkMult);
       const range = +(typeStats.range + (lv - 1) * 0.65).toFixed(1);
       const fireRate = +(typeStats.speed * (1 + (lv - 1) * 0.09)).toFixed(2);
       return { atk, range, fireRate };
@@ -4632,7 +4629,7 @@
       const data = turretEntities[slotIdx];
       if (!data) return;
 
-      const visual = buildTurret3DModel(data.level, data.isOP, data.turretType || 'normal_ballista');
+      const visual = buildTurret3DModel(data.level, data.turretType || 'normal_ballista');
       visual.root.position.set(SLOT_X_POSITIONS[slotIdx], getSlotY(slotIdx) + 0.14, SLOT_Z);
       scene.add(visual.root);
       data.visual = visual;
@@ -6647,13 +6644,13 @@
       celestial_overload: { core: 0xe0f2fe, trail: 0x0284c7, scale: 1.4 }
     };
 
-    function spawnProjectile(startPos, targetMonster, damage, isOP, turretTypeId = 'normal_ballista', isEvolved = false) {
+    function spawnProjectile(startPos, targetMonster, damage, turretTypeId = 'normal_ballista', isEvolved = false) {
       const style = PROJECTILE_STYLES[turretTypeId] || PROJECTILE_STYLES.normal_ballista;
       const boltGroup = new THREE.Group();
       boltGroup.position.copy(startPos);
       boltGroup.visible = !antiLagState.hideBullets;
 
-      const sMult = style.scale * (isOP ? 1.35 : 1.0) * (isEvolved ? 1.18 : 1.0);
+      const sMult = style.scale * (isEvolved ? 1.18 : 1.0);
       const core = new THREE.Mesh(boltGeo, new THREE.MeshBasicMaterial({ color: style.core }));
       core.scale.set(sMult, sMult, sMult);
       boltGroup.add(core);
@@ -6669,29 +6666,27 @@
         mesh: boltGroup,
         target: targetMonster,
         damage,
-        isOP,
         turretType: turretTypeId,
         isEvolved,
         aoeRadius: style.aoeRadius || 0,
         trailColor: style.trail,
-        speed: isOP ? 34 : (turretTypeId === 'storm_bolt' ? 36 : 28),
+        speed: turretTypeId === 'storm_bolt' ? 36 : 28,
         life: 2.0,
         trailTimer: 0
       });
     }
 
-    function spawnBulletAfterimage(pos, isOP, colorHex = 0x38bdf8) {
+    function spawnBulletAfterimage(pos, colorHex = 0x38bdf8) {
       if (antiLagState.disableBulletFx || antiLagState.hideBullets || antiLagState.disableEffects) return;
       const ghost = new THREE.Mesh(
         afterimageGeo,
         new THREE.MeshBasicMaterial({
-          color: isOP ? 0x7dd3fc : colorHex,
+          color: colorHex,
           transparent: true,
           opacity: 0.42
         })
       );
-      const s = isOP ? 1.15 : 0.85;
-      ghost.scale.set(s, s, s);
+      ghost.scale.set(0.85, 0.85, 0.85);
       ghost.position.copy(pos);
       scene.add(ghost);
       vfxList.push({ type: 'bulletTrail', mesh: ghost, age: 0, maxAge: 0.22 });
@@ -6830,7 +6825,7 @@
         vfxList.push({
           type: 'popScale',
           targetRoot: turretEntities[slotIdx].visual.root,
-          baseScale: turretEntities[slotIdx].isOP ? 1.5 : 1.0,
+          baseScale: 1.0,
           age: 0,
           maxAge: 0.32
         });
@@ -6866,7 +6861,7 @@
 
       spawnStardustDissolve({ x, z }, isCrit);
       if (turretEntities[slotIdx] && turretEntities[slotIdx].visual) {
-        const baseScale = turretEntities[slotIdx].isOP ? 1.5 : 1.0;
+        const baseScale = 1.0;
         turretEntities[slotIdx].visual.root.scale.setScalar(baseScale * (isCrit ? 1.28 : 1.16));
         vfxList.push({
           type: 'popScale',
@@ -6879,7 +6874,7 @@
     }
 
     // 3D Effect for Enhancement Failure (Shockwave Ring + Ember/Smoke Burst + Camera Shake)
-    function spawnEnhanceFailVFX(slotIdx, isDestroyed = false) {
+    function spawnEnhanceFailVFX(slotIdx) {
       if (antiLagState.disableEffects) return;
       const x = SLOT_X_POSITIONS[slotIdx];
       const y = getSlotY(slotIdx);
@@ -6894,7 +6889,7 @@
       scene.add(ring);
       vfxList.push({ type: 'enhFailRing', mesh: ring, age: 0, maxAge: 0.65 });
 
-      const count = isDestroyed ? 24 : 14;
+      const count = 14;
       const geo = new THREE.BufferGeometry();
       const verts = new Float32Array(count * 3);
       const vels = [];
@@ -6911,7 +6906,7 @@
       geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
       const mat = new THREE.PointsMaterial({
         color: 0xf87171,
-        size: isDestroyed ? 0.38 : 0.28,
+        size: 0.28,
         transparent: true,
         opacity: 1.0
       });
@@ -6919,8 +6914,8 @@
       scene.add(pts);
       vfxList.push({ type: 'stardust', mesh: pts, vels, age: 0, maxAge: 0.8 });
 
-      if (!isDestroyed && turretEntities[slotIdx] && turretEntities[slotIdx].visual) {
-        const baseScale = turretEntities[slotIdx].isOP ? 1.5 : 1.0;
+      if (turretEntities[slotIdx] && turretEntities[slotIdx].visual) {
+        const baseScale = 1.0;
         vfxList.push({
           type: 'failShake',
           targetRoot: turretEntities[slotIdx].visual.root,
@@ -7095,7 +7090,6 @@
       savedSpeedBeforeBoss: 1,
       paused: false,
       selectedSlot: -1,
-      pendingOPDrop: false,
       bossEntity: null,
       records: {
         highestWorld: 0,
@@ -7997,7 +7991,7 @@
 
     function buildCurrentSavePayload() {
       const serializedTurrets = turretEntities.map(t => (
-        t ? { level: t.level, isOP: !!t.isOP, turretType: t.turretType || 'normal_ballista' } : null
+        t ? { level: t.level, turretType: t.turretType || 'normal_ballista' } : null
       ));
       return {
         worldId: gameState.worldId,
@@ -8098,7 +8092,6 @@
               turretEntities[i] = {
                 slotIdx: i,
                 level: Math.max(1, Math.min(10, tInfo.level)),
-                isOP: !!tInfo.isOP,
                 turretType: tInfo.turretType || 'normal_ballista',
                 cooldown: 0,
                 specialTimer: 0,
@@ -8272,7 +8265,6 @@
       turretEntities[2] = {
         slotIdx: 2,
         level: 1,
-        isOP: false,
         turretType: 'normal_ballista',
         cooldown: 0,
         specialTimer: 0,
@@ -8333,7 +8325,6 @@
             turretEntities[i] = {
               slotIdx: i,
               level: Math.max(1, Math.min(10, tInfo.level)),
-              isOP: !!tInfo.isOP,
               turretType: (!tInfo.turretType || tInfo.turretType === 'iron_bolt') ? 'normal_ballista' : tInfo.turretType,
               cooldown: 0,
               specialTimer: 0,
@@ -8348,7 +8339,6 @@
         turretEntities[2] = {
           slotIdx: 2,
           level: 1,
-          isOP: false,
           turretType: 'normal_ballista',
           cooldown: 0,
           specialTimer: 0,
@@ -8382,7 +8372,6 @@
       clearBattleEntities();
       gameState.screen = 'playing';
       gameState.paused = false;
-      gameState.pendingOPDrop = false;
       gameState.worldId = safeWorld;
       gameState.stageNum = safeStage;
       if (!gameState.runStats) {
@@ -8483,7 +8472,7 @@
     function getStageScaleMultiplier() {
       const globalStage = gameState.worldId * 5 + gameState.stageNum; // 1..15
       if (gameState.worldId === 2) {
-        // Inferno starts at World 2 scale and ramps gently so 5x Lv.8 OP turrets can beat Stage 5
+        // Inferno starts at World 2 scale and ramps gently through its five stages.
         const infernoStage = gameState.stageNum; // 1..5
         return Math.pow(1.28, 9) * Math.pow(1.13, infernoStage - 1);
       }
@@ -8495,15 +8484,22 @@
       const scaleMult = getStageScaleMultiplier();
       const isEvolvedBoss = !!(spec.isBoss && gameState.stageNum === 5);
       let maxHp = Math.round(spec.hp * scaleMult);
-      // 초원 월드(worldId === 0) 1~3스테이지 몬스터 체력 조정: 1스테이지 -10%, 2~3스테이지 -5%
+      // 초원 월드 1스테이지 몹은 기존 대비 HP 5% 추가 감소; 2~3스테이지는 5% 감소.
+      const isMeadowStageOneMob = gameState.worldId === 0 && gameState.stageNum === 1 && !spec.isBoss;
       if (gameState.worldId === 0) {
         if (gameState.stageNum === 1) {
           maxHp = Math.max(1, Math.round(maxHp * 0.90));
+          if (isMeadowStageOneMob) maxHp = Math.max(1, Math.round(maxHp * 0.95));
         } else if (gameState.stageNum === 2 || gameState.stageNum === 3) {
           maxHp = Math.max(1, Math.round(maxHp * 0.95));
         }
       }
-      const atk = Math.round(spec.atk * (1 + (gameState.worldId * 5 + gameState.stageNum - 1) * 0.14));
+      const meadowStageOneAttackMultiplier = isMeadowStageOneMob ? 0.9 : 1;
+      const atk = Math.round(
+        spec.atk *
+        (1 + (gameState.worldId * 5 + gameState.stageNum - 1) * 0.14) *
+        meadowStageOneAttackMultiplier
+      );
       const gold = Math.round(spec.gold * (1 + (gameState.worldId * 5 + gameState.stageNum - 1) * 0.15));
 
       const { group, hpFill } = buildMonsterMesh(type, isEvolvedBoss);
@@ -8549,8 +8545,14 @@
       gameState.phaseTimer = 30; // 30s Boss Battle
       gameState.savedSpeedBeforeBoss = gameState.speed;
       gameState.speed = getEffectiveBossBattleSpeed(); // Locked to unlocked boss fixed speed (1x, 2x, or 3x)
-      sound.play('bossSpawn');
 
+      for (const monster of monsters.slice()) {
+        if (!monster || monster.isBoss) continue;
+        monster.hp = 0;
+        handleMonsterDefeated(monster, true);
+      }
+
+      sound.play('bossSpawn');
       const bossType = `boss_${gameState.worldId}`;
       const bossObj = spawnMonster(bossType, 0, MAP_BOUNDS.spawnZ + 1);
 
@@ -8564,7 +8566,7 @@
       updateHUD();
     }
 
-    function handleMonsterDefeated(m) {
+    function handleMonsterDefeated(m, suppressSplitterSpawn = false) {
       const idx = monsters.indexOf(m);
       if (idx !== -1) monsters.splice(idx, 1);
       scene.remove(m.mesh);
@@ -8582,29 +8584,9 @@
       showGoldPopup(m.mesh.position, m.gold);
 
       // Splitter Monster ability: spawns 2 mini monsters
-      if (m.splits) {
+      if (m.splits && !suppressSplitterSpawn) {
         spawnMonster('mini_splitter', m.mesh.position.x - 0.7, m.mesh.position.z);
         spawnMonster('mini_splitter', m.mesh.position.x + 0.7, m.mesh.position.z);
-      }
-
-      // OP Turret Drop Check:
-      // - Ultra-rare from normal monsters (~0.12% - 0.22%) * luck weight
-      // - Occasional from bosses (~8% - 14%) * luck weight
-      // - Only triggers if at least 1 non-OP slot is available
-      const hasNonOPSlot = turretEntities.some(t => !t || !t.isOP);
-      const luckMult = getLuckWeightMultiplier();
-      if (!gameState.pendingOPDrop && hasNonOPSlot) {
-        if (m.isBoss) {
-          const bossDropChance = Math.min(0.95, (0.08 + gameState.worldId * 0.03) * luckMult);
-          if (Math.random() < bossDropChance) {
-            triggerOPTurretDrop();
-          }
-        } else {
-          const normalDropChance = Math.min(0.025, 0.0015 * luckMult);
-          if (Math.random() < normalDropChance) {
-            triggerOPTurretDrop();
-          }
-        }
       }
 
       // Boss Defeated -> Award Boss Kill Diamonds + Stage Clear Diamonds, restore speed & enter Prep/Advance
@@ -8635,7 +8617,6 @@
         document.getElementById('boss-hud').style.display = 'none';
         gameState.speed = gameState.savedSpeedBeforeBoss || 1;
         gameState.paused = false;
-        gameState.pendingOPDrop = false;
 
         if (totalBossPhaseDiamonds > 0) {
           grantDiamonds(totalBossPhaseDiamonds, m.mesh.position, '스테이지 보상');
@@ -8660,7 +8641,6 @@
 
     function advanceAfterPrep() {
       gameState.paused = false;
-      gameState.pendingOPDrop = false;
       gameState.bossEntity = null;
       const bossHudEl = document.getElementById('boss-hud');
       if (bossHudEl) bossHudEl.style.display = 'none';
@@ -8699,7 +8679,7 @@
     }
 
     /*************************************************************************
-     * 13. TURRET PURCHASE, ENHANCEMENT & OP TURRET REPLACEMENT
+     * 13. TURRET PURCHASE & ENHANCEMENT
      *************************************************************************/
     function getNextTurretBuyCost(turretTypeId = 'normal_ballista') {
       return getTurretTypeSummonCost(turretTypeId);
@@ -8774,7 +8754,6 @@
       turretEntities[idx] = {
         slotIdx: idx,
         level: 1,
-        isOP: false,
         turretType: turretTypeId,
         installCost: cost,
         spentEnhanceGold: 0,
@@ -8832,21 +8811,10 @@
       } else {
         // Fail
         sound.play('enhFail');
-        if (turret.isOP) {
-          const prev = turret;
-          if (prev.visual && prev.visual.root) {
-            scene.remove(prev.visual.root);
-            disposeObject3DTree(prev.visual.root);
-          }
-          turretEntities[idx] = null;
-          spawnEnhanceFailVFX(idx, true);
-          showEnhanceBadge(idx, '강화 실패! OP 터렛 파괴', 'fail');
-        } else {
-          turret.level = 1;
-          spawnOrRebuildTurretMesh(idx);
-          spawnEnhanceFailVFX(idx, false);
-          showEnhanceBadge(idx, '강화 실패! 1강 초기화', 'fail');
-        }
+        turret.level = 1;
+        spawnOrRebuildTurretMesh(idx);
+        spawnEnhanceFailVFX(idx);
+        showEnhanceBadge(idx, '강화 실패! 1강 초기화', 'fail');
       }
 
       saveGame();
@@ -8864,81 +8832,6 @@
         `${slotIdx + 1}번 포탑이 고대 마법 병기로 각성했습니다!`,
         3000
       );
-    }
-
-    function triggerOPTurretDrop() {
-      const available = [];
-      for (let i = 0; i < 5; i++) {
-        if (!(turretEntities[i] && turretEntities[i].isOP)) available.push(i);
-      }
-      if (!available.length) return;
-
-      gameState.pendingOPDrop = true;
-      gameState.paused = true;
-      sound.play('enhSuccess');
-
-      const listEl = document.getElementById('op-slot-list');
-      const modalEl = document.getElementById('modal-op-select');
-
-      const placeOP = (idx) => {
-        if (turretEntities[idx] && turretEntities[idx].visual) {
-          scene.remove(turretEntities[idx].visual.root);
-          disposeObject3DTree(turretEntities[idx].visual.root);
-        }
-        turretEntities[idx] = {
-          slotIdx: idx,
-          level: 1,
-          isOP: true,
-          turretType: 'normal_ballista',
-          cooldown: 0,
-          specialTimer: 0,
-          visual: null
-        };
-        spawnOrRebuildTurretMesh(idx);
-        spawnAwakeningVFX({ x: SLOT_X_POSITIONS[idx], z: SLOT_Z }, idx);
-        gameState.pendingOPDrop = false;
-        gameState.paused = false;
-        if (modalEl) modalEl.style.display = 'none';
-        selectTurretSlot(idx);
-        saveGame();
-        updateHUD();
-      };
-
-      // Fallback: 모달 DOM이 없으면(버전 이식/누락) 게임이 멈추지 않도록 첫 빈/비OP 슬롯에 자동 배치
-      if (!listEl || !modalEl) {
-        const empty = available.find(i => !turretEntities[i]);
-        placeOP(typeof empty === 'number' ? empty : available[0]);
-        showCenterAnnouncement('👑 고대 OP 터렛 획득!', '슬롯에 자동 배치되었습니다.', 1800);
-        return;
-      }
-
-      listEl.innerHTML = '';
-      for (let i = 0; i < 5; i++) {
-        const t = turretEntities[i];
-        const isAlreadyOP = !!(t && t.isOP);
-        const card = document.createElement('div');
-        card.className = 'slot-card';
-        if (isAlreadyOP) {
-          card.style.opacity = '0.42';
-          card.style.cursor = 'not-allowed';
-          card.style.borderColor = '#475569';
-        }
-        card.innerHTML = `
-          <div style="font-weight:900; color:${isAlreadyOP ? '#94a3b8' : 'var(--gold-bright)'}; font-size:0.86rem;">슬롯 ${i + 1}</div>
-          <div style="font-size:0.74rem; color:#e2e8f0; margin-top:4px;">
-            ${t ? (t.isOP ? `OP Lv.${t.level}<br><span style="color:#f87171;">(배치 불가)</span>` : `일반 Lv.${t.level}`) : '빈 슬롯'}
-          </div>
-        `;
-        if (!isAlreadyOP) {
-          card.addEventListener('click', () => {
-            sound.play('enhSuccess');
-            placeOP(i);
-          });
-        }
-        listEl.appendChild(card);
-      }
-
-      modalEl.style.display = 'flex';
     }
 
     function selectTurretSlot(idx) {
@@ -9481,7 +9374,7 @@
             }
           }
           const muzzlePos = new THREE.Vector3(tx, ty + 0.65, tz - 0.85);
-          spawnProjectile(muzzlePos, target, shotDamage, t.isOP, typeId, shotEvolved);
+          spawnProjectile(muzzlePos, target, shotDamage, typeId, shotEvolved);
         }
       }
 
@@ -9525,7 +9418,7 @@
         p.trailTimer += dt;
         if (p.trailTimer >= 0.035) {
           p.trailTimer = 0;
-          spawnBulletAfterimage(p.mesh.position, p.isOP, p.trailColor || 0x38bdf8);
+          spawnBulletAfterimage(p.mesh.position, p.trailColor || 0x38bdf8);
         }
 
         if (dist <= Math.max(0.45, step)) {
@@ -9754,7 +9647,7 @@
         <div style="font-size:0.75rem; color:#cbd5e1; margin-bottom:8px;">
           • 모든 월드 동일 강화 확률 적용 (사막 월드 기준)<br>
           • 현재 행운 가중치 배율: <strong style="color:#7dd3fc;">×${getLuckWeightMultiplier().toFixed(1)}</strong> (영구 행운 업그레이드 반영)<br>
-          • 일반 포탑 강화 실패 시 1강으로 초기화되며, 고대 OP 포탑 실패 시 파괴됩니다.
+          • 강화 실패 시 포탑 레벨이 1강으로 초기화됩니다.
         </div>
         <table class="rate-table">
           <thead>
@@ -10170,7 +10063,7 @@
         {
           key: 'luck',
           title: '🍀 영구 행운 가중치',
-          desc: '레벨당 강화 성공/크리 및 OP 드롭 가중치 +20% (최대 10Lv)',
+          desc: '레벨당 강화 성공/크리 가중치 +20% (최대 10Lv)',
           maxLv: 10,
           costs: DIAMOND_UPGRADE_COSTS.luck
         }
@@ -10593,7 +10486,7 @@
     }
 
     function handlePointerDown(e) {
-      if (gameState.screen !== 'playing' || gameState.pendingOPDrop) return;
+      if (gameState.screen !== 'playing') return;
       if (e.button !== undefined && e.button !== 0) return;
       if (e.pointerType === 'touch' && e.cancelable && typeof e.preventDefault === 'function') e.preventDefault();
 
@@ -10849,7 +10742,6 @@
     });
 
     bindAction('btn-pause', 'click', () => {
-      if (gameState.pendingOPDrop) return;
       sound.play('click');
       gameState.paused = !gameState.paused;
       updateHUD();
@@ -10933,18 +10825,6 @@
     bindAction('btn-sell-turret', 'click', sellSelectedTurret);
     bindAction('btn-close-turret', 'click', () => {
       selectTurretSlot(-1);
-    });
-
-    bindAction('btn-decline-op', 'click', () => {
-      sound.play('gold');
-      gameState.gold += 500;
-      gameState.runStats.earnedGold = (gameState.runStats.earnedGold || 0) + 500;
-      gameState.pendingOPDrop = false;
-      gameState.paused = false;
-      const m = document.getElementById('modal-op-select');
-      if (m) m.style.display = 'none';
-      saveGame();
-      updateHUD();
     });
 
     bindAction('btn-skip-prep', 'click', () => {
@@ -11285,10 +11165,8 @@
         const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(m => m.style.display === 'flex');
         if (openModals.length > 0) {
           const topModal = openModals[openModals.length - 1];
-          if (topModal.id !== 'modal-op-select') {
-            topModal.style.display = 'none';
-            return;
-          }
+          topModal.style.display = 'none';
+          return;
         }
         const antiLagPanel = document.getElementById('anti-lag-panel');
         if (antiLagPanel && antiLagPanel.style.display === 'flex') {
@@ -11301,7 +11179,7 @@
         return;
       }
 
-      if (e.code === 'Space' && gameState.screen === 'playing' && !gameState.pendingOPDrop) {
+      if (e.code === 'Space' && gameState.screen === 'playing') {
         const hasOpenModal = Array.from(document.querySelectorAll('.modal-backdrop')).some(m => m.style.display === 'flex');
         if (hasOpenModal) return;
         e.preventDefault();
